@@ -1,8 +1,6 @@
 # Лабораторная работа 12. Terraform и Yandex Cloud
 
-Ubuntu 1, пользователь andre. Нужен интернет. Все команды выполняю в одном терминале. Файлы уже лежат в ~/lab12.
-
-## 1. Подключение к облаку
+## 1. Авторизация
 
 ```bash
 cd ~/lab12
@@ -12,9 +10,7 @@ export YC_FOLDER_ID=$(yc config get folder-id)
 yc compute instance list
 ```
 
-Если таблица пустая, значит виртуалки после прошлого запуска удалены. Если все четыре уже работают, повторно создавать их не нужно.
-
-## 2. Что показать в файлах
+## 2. Конфигурация Terraform
 
 ```bash
 cat main.tf
@@ -24,13 +20,12 @@ cat modules/vpc/main.tf
 cat modules/compute/main.tf
 ```
 
-В main.tf подключаю провайдер Яндекса и два окружения, вывожу IP. В каждом окружении есть front и back.
+- `main.tf` подключает провайдер и модули dev и prod, выводит IP-адреса.
+- `vpc` создаёт сеть и подсеть для dev в зоне ru-central1-a.
+- `prod` использует существующую подсеть default-ru-central1-d.
+- `compute` задаёт параметры ВМ, диска, сетевого интерфейса и SSH-ключа.
 
-- dev использует сеть и подсеть из модуля vpc в зоне ru-central1-a.
-- prod берёт готовую подсеть default-ru-central1-d через data. Так уложился в квоту на сети.
-- compute создаёт виртуалку, подключает диск и добавляет открытый ключ SSH. Публичный IP выдаётся только фронту через nat.
-
-## 3. Проверка и запуск
+## 3. Проверка и развёртывание
 
 ```bash
 terraform init
@@ -38,26 +33,22 @@ terraform validate
 terraform plan
 ```
 
-С нуля ожидаю 6 to add. Это 4 ВМ, сеть и подсеть dev. Если всё уже запущено и изменений нет, перехожу к пункту 4.
-
 ```bash
 terraform apply
 ```
 
-Проверяю план и ввожу yes.
+При первом запуске создаются 4 ВМ, сеть и подсеть. Подтверждение запуска через `yes`.
 
-## 4. Проверка адресов
+## 4. Проверка ВМ и IP-адресов
 
 ```bash
 yc compute instance list
 terraform output
 ```
 
-У всех четырёх ВМ статус RUNNING. У front есть внешний и внутренний IP, у back только внутренний.
+В каждом окружении работают две ВМ. У front есть публичный и приватный IP, у back только приватный.
 
 ## 5. Проверка SSH
-
-Беру текущие адреса из Terraform. При новом запуске они могут поменяться.
 
 dev-front
 
@@ -71,15 +62,15 @@ prod-front
 ssh -i ~/.ssh/id_ed25519 "ubuntu@$(terraform output -json prod | python3 -c 'import json,sys; print(json.load(sys.stdin)["front_public"])')" hostname -I
 ```
 
-Каждая команда подключается по SSH, выводит внутренний IP и сама завершает сеанс. Сравниваю адрес с front_private своего окружения.
+Вывод `hostname -I` должен содержать адрес `front_private` соответствующего окружения.
 
-## 6. Удаление после показа
+## 6. Удаление ресурсов
 
 ```bash
 terraform destroy
 ```
 
-Проверяю, что удаляются 4 ВМ, dev-network и dev-subnet. Ввожу yes. Сеть default и её подсети остаются.
+После подтверждения через `yes` удаляются 4 ВМ, dev-network и dev-subnet. Сеть default сохраняется.
 
 ## 7. Проверка удаления
 
@@ -90,4 +81,4 @@ yc vpc network list
 yc vpc subnet list
 ```
 
-В консоли Яндекс Облака открываю каталог default. В Compute Cloud проверяю, что ВМ и дисков лабы не осталось. В Virtual Private Cloud проверяю, что dev-network и dev-subnet удалены.
+В консоли Yandex Cloud проверка ВМ и дисков выполняется в Compute Cloud, сетей и подсетей в Virtual Private Cloud.
